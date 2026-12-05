@@ -26,34 +26,54 @@ jobs:
           python3 - <<'EOF' >> "$GITHUB_OUTPUT"
           import datetime, json, os, time
 
+          # Same rules as verify_feed.py: epoch numbers, or ISO 8601 with Z / +hh:mm offsets
+          # (naive = UTC). None = unreadable, which is reported as due (fail closed, AVIR-263).
           def parse_exp(val):
-              if not val:
-                  return 0.0
-              try:
+              if isinstance(val, (int, float)) and not isinstance(val, bool):
                   return float(val)
-              except (ValueError, TypeError):
+              if not isinstance(val, str) or not val.strip():
+                  return None
+              s = val.strip()
+              try:
+                  return float(s)
+              except ValueError:
                   pass
-              if isinstance(val, str):
-                  val = val.rstrip("Z")
-                  for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
-                      try:
-                          dt = datetime.datetime.strptime(val, fmt)
-                          return dt.replace(tzinfo=datetime.timezone.utc).timestamp()
-                      except ValueError:
-                          pass
-              return 0.0
+              if s[-1:] in ("Z", "z"):
+                  s = s[:-1] + "+00:00"
+              try:
+                  dt = datetime.datetime.fromisoformat(s)
+              except ValueError:
+                  return None
+              if dt.tzinfo is None:
+                  dt = dt.replace(tzinfo=datetime.timezone.utc)
+              return dt.timestamp()
 
-          exp = 0.0
-          for fname in ["threat_feed.json", "cve_feed.json"]:
+          # Each file is re-signed with its own key: cve_feed.json by cve_feed_sync (kv1),
+          # threat_feed.json with a full key (k2). Report the soonest one with ITS file and key.
+          soonest = None  # (expiry, file, key_id)
+          for fname, default_key in (("threat_feed.json", "k2"), ("cve_feed.json", "kv1")):
               if os.path.isfile(fname):
-                  meta = json.load(open(fname)).get("metadata") or {}
+                  with open(fname, encoding="utf-8") as fh:
+                      meta = json.load(fh).get("metadata") or {}
                   f_exp = parse_exp(meta.get("expires_at"))
-                  if f_exp > 0 and (exp == 0.0 or f_exp < exp):
-                      exp = f_exp
-          days = (exp - time.time()) / 86400 if exp > 0 else 999.0
-          print(f"days={days:.1f}")
-          print(f"date={time.strftime('%Y-%m-%d', time.gmtime(exp if exp > 0 else time.time()))}")
-          print(f"due={'true' if days <= 3 else 'false'}")
+                  key = str(meta.get("key_id") or default_key)
+                  f_exp = 0.0 if f_exp is None else f_exp  # missing/malformed: treat as expired
+                  if soonest is None or f_exp < soonest[0]:
+                      soonest = (f_exp, fname, key)
+          if soonest is None:
+              print("days=999.0")
+              print(f"date={time.strftime('%Y-%m-%d', time.gmtime())}")
+              print("file=none")
+              print("key=none")
+              print("due=false")
+          else:
+              exp, fname, key = soonest
+              days = (exp - time.time()) / 86400
+              print(f"days={days:.1f}")
+              print(f"date={time.strftime('%Y-%m-%d', time.gmtime(exp)) if exp > 0 else 'unknown (missing or malformed expires_at)'}")
+              print(f"file={fname}")
+              print(f"key={key}")
+              print(f"due={'true' if days <= 3 else 'false'}")
           EOF
 
       - name: Open a reminder issue (once per expiry date)
@@ -62,13 +82,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DAYS: ${{ steps.expiry.outputs.days }}
           DATE: ${{ steps.expiry.outputs.date }}
+          FEED_FILE: ${{ steps.expiry.outputs.file }}
+          FEED_KEY: ${{ steps.expiry.outputs.key }}
         run: |
-          title="Re-sign the threat feed: it expires on ${DATE}"
+          title="Re-sign ${FEED_FILE}: it expires on ${DATE}"
           existing=$(gh issue list --state open --search "in:title \"${title}\"" --json number --jq 'length')
           if [ "$existing" = "0" ]; then
-            gh issue create --title "$title" --body "The published feed expires on ${DATE} (${DAYS} days left; negative = already expired). Installed apps reject an expired feed and fall back to their built-in list.
+            gh issue create --title "$title" --body "The published ${FEED_FILE} expires on ${DATE} (${DAYS} days left; negative = already expired). Installed apps reject an expired feed and fall back to their built-in list.
 
-          Re-sign it with key k2 and push threat_feed.json here (steps in README.md). Close this issue once the new feed is published."
+          Re-sign it with key ${FEED_KEY} and push ${FEED_FILE} here (steps in README.md). Close this issue once the new feed is published."
           else
             echo "Reminder issue already open"
           fi

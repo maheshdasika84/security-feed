@@ -895,6 +895,19 @@ def validate_cve_count(cves: List[Dict[str, Any]], previous_count: int = 0) -> N
         )
 
 
+def _merge_key(cve: Dict[str, Any]) -> Optional[Tuple[str, str]]:
+    """(cve_id, product) identity of a feed entry: the Android package_name, or for a
+    platform "windows" entry its app_name (Windows entries carry no package_name, AVIR-263)."""
+    cve_id = cve.get("cve_id")
+    if not cve_id:
+        return None
+    if str(cve.get("platform", "")).lower() == "windows":
+        app = cve.get("app_name") or cve.get("app")
+        return (cve_id, f"windows:{app}") if app else None
+    pkg = cve.get("package_name")
+    return (cve_id, pkg) if pkg else None
+
+
 def sync_cves(
     existing_feed: Dict[str, Any],
     kev_vulns: Optional[List[Dict[str, Any]]] = None,
@@ -909,25 +922,21 @@ def sync_cves(
     """
     if not private_key_bytes:
         raise RuntimeError("No private key provided; cannot sign feed manifest for publication")
+    if key_id not in FEED_KEY_SCOPES:
+        # An unknown key id used to default to the FULL scope: refuse instead (AVIR-263).
+        raise RuntimeError(f"Unknown signing key id {key_id!r}; expected one of {sorted(FEED_KEY_SCOPES)}")
 
     previous_cves = existing_feed.get("cves", [])
     previous_count = len(previous_cves)
 
     new_extracted = extract_cve_entries(kev_vulns or [])
 
-    # Merge by (cve_id, package_name)
+    # Merge by (cve_id, package_name) or, for Windows entries, (cve_id, "windows:" + app_name)
     merged_map: Dict[Tuple[str, str], Dict[str, Any]] = {}
-    for cve in previous_cves:
-        cve_id = cve.get("cve_id")
-        pkg = cve.get("package_name")
-        if cve_id and pkg:
-            merged_map[(cve_id, pkg)] = cve
-
-    for cve in new_extracted:
-        cve_id = cve.get("cve_id")
-        pkg = cve.get("package_name")
-        if cve_id and pkg:
-            merged_map[(cve_id, pkg)] = cve
+    for cve in list(previous_cves) + list(new_extracted):
+        key = _merge_key(cve) if isinstance(cve, dict) else None
+        if key:
+            merged_map[key] = cve
 
     # Ensure baseline entries are always preserved
     if not merged_map:
@@ -935,7 +944,7 @@ def sync_cves(
             merged_map[(cve["cve_id"], cve["package_name"])] = cve
 
     final_cves = list(merged_map.values())
-    final_cves.sort(key=lambda x: (x.get("package_name", ""), x.get("cve_id", "")))
+    final_cves.sort(key=lambda x: (x.get("package_name") or "", x.get("app_name") or "", x.get("cve_id", "")))
 
     validate_cve_count(final_cves, previous_count)
 
@@ -945,7 +954,7 @@ def sync_cves(
     generated_at = now_utc.strftime("%Y-%m-%d %H:%M:%S")
     expires_at = (now_utc + datetime.timedelta(days=valid_days)).strftime("%Y-%m-%d %H:%M:%S")
 
-    key_scope = FEED_KEY_SCOPES.get(key_id, KEY_SCOPE_FULL)
+    key_scope = FEED_KEY_SCOPES[key_id]
     metadata = dict(existing_feed.get("metadata", {}))
     metadata["generated_at"] = generated_at
     metadata["issued_at"] = now_epoch
@@ -1021,6 +1030,9 @@ def main():
         logger.error("Feed publication strictly requires an Ed25519 signing key via --key or --key-env.")
         sys.exit(1)
 
+    if args.key_id not in FEED_KEY_SCOPES:
+        logger.error("Unknown key id %s; expected one of %s", args.key_id, sorted(FEED_KEY_SCOPES))
+        sys.exit(1)
     kev_vulns = fetch_cisa_kev_catalog(local_file=args.kev_file)
     if args.revoke and FEED_KEY_SCOPES.get(args.key_id) == KEY_SCOPE_CVES:
         logger.error("Scoped key %s is restricted to 'cves' and cannot declare revoked keys", args.key_id)

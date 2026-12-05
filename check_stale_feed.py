@@ -103,12 +103,16 @@ def parse_timestamp(val: Any) -> Optional[float]:
         return f
     except ValueError:
         pass
-    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%M:%S"):
-        try:
-            return time.mktime(datetime.datetime.strptime(s, fmt).timetuple())
-        except Exception:
-            continue
-    return None
+    # Feed timestamps are UTC (the signer and the apps read them that way). time.mktime()
+    # treated them as local time, shifting freshness/expiry by the runner's UTC offset.
+    iso = s[:-1] + "+00:00" if s[-1:] in ("Z", "z") else s
+    try:
+        dt = datetime.datetime.fromisoformat(iso)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=datetime.timezone.utc)
+    return dt.timestamp()
 
 
 def check_feed(
@@ -238,13 +242,16 @@ def check_feed(
             CVE_ID_PATTERN = re.compile(r"^CVE-\d{4}-\d{4,}$", re.IGNORECASE)
             PKG_NAME_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+$")
             VERSION_PATTERN = re.compile(r"^\d+\.\d+(?:\.\d+)*$")
+            PLACEHOLDER_MAJOR_PATTERN = re.compile(r"9{3,}")
 
             for cve in cves:
                 if not isinstance(cve, dict):
                     malformed += 1
                     continue
                 cid = cve.get("cve_id")
-                pkg = cve.get("package_name")
+                # Windows entries name a desktop app instead of an Android package (AVIR-263).
+                is_windows = str(cve.get("platform", "")).lower() == "windows"
+                pkg = (cve.get("app_name") or cve.get("app")) if is_windows else cve.get("package_name")
                 fix = cve.get("fixed_version")
 
                 if not isinstance(cid, str) or not isinstance(pkg, str) or not isinstance(fix, str):
@@ -262,17 +269,19 @@ def check_feed(
                 if not CVE_ID_PATTERN.match(cid):
                     malformed += 1
                     continue
-                if not PKG_NAME_PATTERN.match(pkg):
+                if not is_windows and not PKG_NAME_PATTERN.match(pkg):
                     malformed += 1
                     continue
                 if not VERSION_PATTERN.match(fix):
                     malformed += 1
                     continue
 
-                if fix == "999.0" or "999" in fix:
+                # A placeholder is a major version of all 9s (999.0, 9999.0.0); a real build such
+                # as 157.0.8999.12 merely contains "999" and must not be flagged (AVIR-263).
+                if PLACEHOLDER_MAJOR_PATTERN.fullmatch(fix.split(".")[0]):
                     placeholders += 1
 
-                pair = (cid.upper(), pkg)
+                pair = (cid.upper(), ("windows:" + pkg) if is_windows else pkg)
                 if pair in seen_cve_pkgs:
                     duplicates += 1
                 seen_cve_pkgs.add(pair)

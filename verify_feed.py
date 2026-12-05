@@ -11,8 +11,10 @@ Keep FEED_KEYRING identical to FEED_KEYRING in core/cloud_intel.py (a test in th
 checks this). Only PUBLIC keys belong here.
 """
 
+import datetime
 import hashlib
 import json
+import math
 import re
 import sys
 import time
@@ -57,17 +59,24 @@ def canonical_payload(signatures=None, domains=None, feed_version=None, metadata
 
 def _timestamp(value):
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return float(value)
+        f = float(value)
+        return f if math.isfinite(f) else None  # NaN would pass every age/expiry comparison
     if isinstance(value, str):
-        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%M:%S"):
-            try:
-                return time.mktime(time.strptime(value, fmt))
-            except ValueError:
-                pass
         try:
-            return float(value)
+            f = float(value)
+            return f if math.isfinite(f) else None
+        except ValueError:
+            pass
+        # UTC, as the signer writes it; time.mktime() wrongly read these as local time.
+        s = value.strip()
+        iso = s[:-1] + "+00:00" if s[-1:] in ("Z", "z") else s
+        try:
+            dt = datetime.datetime.fromisoformat(iso)
         except ValueError:
             return None
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=datetime.timezone.utc)
+        return dt.timestamp()
     return None
 
 
@@ -89,11 +98,19 @@ def verify(feed, now=None):
         if "cves" not in feed or not isinstance(feed.get("cves"), list) or not feed.get("cves"):
             return False, f"scoped key {key_id} requires a non-empty 'cves' array"
 
-    expires = _timestamp(meta.get("expires_at"))
-    if expires is not None and now > expires:
-        return False, "feed has expired (metadata.expires_at is in the past)"
-    issued = _timestamp(meta.get("issued_at") or meta.get("timestamp") or meta.get("generated_at"))
-    if issued is not None:
+    # Fail closed like the app (core/cloud_intel.py _is_feed_expired): a present but unreadable
+    # timestamp is a rejection, not a skipped check (AVIR-263).
+    if meta.get("expires_at") is not None:
+        expires = _timestamp(meta.get("expires_at"))
+        if expires is None:
+            return False, "feed has a malformed metadata.expires_at timestamp"
+        if now > expires:
+            return False, "feed has expired (metadata.expires_at is in the past)"
+    issued_raw = meta.get("issued_at") or meta.get("timestamp") or meta.get("generated_at")
+    if issued_raw is not None:
+        issued = _timestamp(issued_raw)
+        if issued is None:
+            return False, "feed has a malformed issuance timestamp"
         if issued - now > 3600:
             return False, "feed issuance timestamp is in the future"
         if now - issued > MAX_AGE_DAYS * 86400:
@@ -128,7 +145,12 @@ def verify(feed, now=None):
                 return False, f"cve entry {i} is not an object"
             if not cve.get("cve_id"):
                 return False, f"cve entry {i} missing cve_id"
-            if not cve.get("package_name"):
+            # Windows entries name a desktop app (app_name), not an Android package; the app
+            # applies them by platform (desktop/system_hardener.py _windows_cve_rules).
+            if str(cve.get("platform", "")).lower() == "windows":
+                if not (cve.get("app_name") or cve.get("app")):
+                    return False, f"windows cve entry {i} missing app_name"
+            elif not cve.get("package_name"):
                 return False, f"cve entry {i} missing package_name"
             if not cve.get("fixed_version"):
                 return False, f"cve entry {i} missing fixed_version"
