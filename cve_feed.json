@@ -391,14 +391,14 @@
       "actively_exploited": true
     }
   ],
-  "feed_version": "2026.12.08-v1",
+  "feed_version": "2026.12.09-v1",
   "metadata": {
     "key_id": "kv1",
-    "issued_at": 1796744528,
-    "expires_at": "2026-12-22 15:42:08",
-    "generated_at": "2026-12-08 15:42:08",
+    "issued_at": 1796839444,
+    "expires_at": "2026-12-23 18:04:04",
+    "generated_at": "2026-12-09 18:04:04",
     "valid_days": 14,
     "scope": "cves"
   },
-  "signature": "5be25c26917bc32782eb1242f607f5feee27fc05c63625802969c79d61fd37d7c56f6e770a28476b79372e8af0f478d20af16aa7fc658c550536b5414f892b0f"
+  "signature": "df6b1312a807a284567275234c9462f784630afd57627a0af3b35bd95f007903642bfb2b2b056a70d5b006a93673b17a3ff466716e1c0e48bd9ccc410be58908"
 }
