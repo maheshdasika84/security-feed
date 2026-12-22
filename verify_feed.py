@@ -38,6 +38,7 @@ FEED_KEY_SCOPES = {
     "kv1": KEY_SCOPE_CVES,
 }
 LEGACY_FEED_KEY_ID = "k1"
+REVOKED_FEED_KEY_IDS = {"k1"}
 MAX_AGE_DAYS = 30.0
 MAX_FEED_BYTES = 20 * 1024 * 1024
 
@@ -89,6 +90,8 @@ def verify(feed, now=None):
     key_id = meta.get("key_id", LEGACY_FEED_KEY_ID) if feed.get("metadata") is not None else LEGACY_FEED_KEY_ID
     if not isinstance(key_id, str) or key_id not in FEED_KEYRING:
         return False, f"unknown signing key id {key_id!r}"
+    if key_id in REVOKED_FEED_KEY_IDS:
+        return False, f"signing key id {key_id!r} has been revoked"
     key_scope = FEED_KEY_SCOPES.get(key_id, KEY_SCOPE_FULL)
 
     if key_scope == KEY_SCOPE_FULL:

@@ -281,7 +281,16 @@ def check_feed(
                 if PLACEHOLDER_MAJOR_PATTERN.fullmatch(fix.split(".")[0]):
                     placeholders += 1
 
-                pair = (cid.upper(), ("windows:" + pkg) if is_windows else pkg)
+                # A Windows CVE may carry one entry per release track (AVIR-346); same identity
+                # as cve_feed_sync.windows_product_key (this script stays standalone).
+                product = pkg
+                if is_windows:
+                    product = "windows:" + pkg
+                    if cve.get("track"):
+                        product += f"|{cve['track']}"
+                    if cve.get("min_version"):
+                        product += f"|>={cve['min_version']}"
+                pair = (cid.upper(), product)
                 if pair in seen_cve_pkgs:
                     duplicates += 1
                 seen_cve_pkgs.add(pair)

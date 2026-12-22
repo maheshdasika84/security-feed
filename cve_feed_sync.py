@@ -358,6 +358,28 @@ for _cve_id, _entries in VERIFIED_ANDROID_KEV_CVES.items():
             _c["actively_exploited"] = True
         BASELINE_ANDROID_APP_CVES.append(_c)
 
+# Vendor-sourced Windows entries merged into every sync (AVIR-346). Acrobat's Continuous and
+# Classic tracks share major versions, so each entry carries its "track" and version range;
+# desktop/system_hardener.py applies them. Not in CISA KEV: Adobe knew of a PoC only.
+_APSB24_70 = {
+    "cve_id": "CVE-2024-41869",
+    "platform": "windows",
+    "app_name": "Adobe Acrobat",
+    "severity": "Critical",
+    "title": "Acrobat and Reader Use-After-Free",
+    "summary": "Use-after-free in Adobe Acrobat and Acrobat Reader could lead to arbitrary code execution; "
+               "a proof of concept is public (Adobe APSB24-70).",
+    "source": "Adobe APSB24-70",
+    "source_url": "https://helpx.adobe.com/security/products/acrobat/apsb24-70.html",
+    "actively_exploited": False,
+}
+VERIFIED_WINDOWS_APP_CVES: List[Dict[str, Any]] = [
+    {**_APSB24_70, "track": "continuous", "min_version": "15", "fixed_version": "24.003.20112"},
+    {**_APSB24_70, "track": "classic", "min_version": "24", "fixed_version": "24.001.30187"},
+    {**_APSB24_70, "track": "classic", "min_version": "20", "max_version": "21",
+     "fixed_version": "20.005.30680"},
+]
+
 
 def canonical_payload(signatures=None, domains=None, feed_version=None, metadata=None, cves=None) -> bytes:
     """Produces the exact canonical JSON bytes signed by Ed25519."""
@@ -895,6 +917,17 @@ def validate_cve_count(cves: List[Dict[str, Any]], previous_count: int = 0) -> N
         )
 
 
+def windows_product_key(app: str, cve: Dict[str, Any]) -> str:
+    """Identity of a Windows entry's product line: one CVE can carry an entry per release track
+    (Acrobat Continuous / Classic 2024 / Classic 2020, AVIR-346), which must not collapse."""
+    key = f"windows:{app}"
+    if cve.get("track"):
+        key += f"|{cve['track']}"
+    if cve.get("min_version"):
+        key += f"|>={cve['min_version']}"
+    return key
+
+
 def _merge_key(cve: Dict[str, Any]) -> Optional[Tuple[str, str]]:
     """(cve_id, product) identity of a feed entry: the Android package_name, or for a
     platform "windows" entry its app_name (Windows entries carry no package_name, AVIR-263)."""
@@ -903,7 +936,7 @@ def _merge_key(cve: Dict[str, Any]) -> Optional[Tuple[str, str]]:
         return None
     if str(cve.get("platform", "")).lower() == "windows":
         app = cve.get("app_name") or cve.get("app")
-        return (cve_id, f"windows:{app}") if app else None
+        return (cve_id, windows_product_key(app, cve)) if app else None
     pkg = cve.get("package_name")
     return (cve_id, pkg) if pkg else None
 
@@ -942,6 +975,13 @@ def sync_cves(
     if not merged_map:
         for cve in BASELINE_ANDROID_APP_CVES:
             merged_map[(cve["cve_id"], cve["package_name"])] = cve
+
+    # Curated Windows entries always ship, and their vendor data wins over an older copy.
+    for cve in VERIFIED_WINDOWS_APP_CVES:
+        verified_key = _merge_key(cve)
+        if verified_key is None:
+            raise RuntimeError(f"Curated Windows CVE entry has no merge key: {cve!r}")
+        merged_map[verified_key] = dict(cve)
 
     final_cves = list(merged_map.values())
     final_cves.sort(key=lambda x: (x.get("package_name") or "", x.get("app_name") or "", x.get("cve_id", "")))
