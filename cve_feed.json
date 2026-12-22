@@ -1,6 +1,49 @@
 {
   "cves": [
     {
+      "cve_id": "CVE-2024-41869",
+      "platform": "windows",
+      "app_name": "Adobe Acrobat",
+      "severity": "Critical",
+      "title": "Acrobat and Reader Use-After-Free",
+      "summary": "Use-after-free in Adobe Acrobat and Acrobat Reader could lead to arbitrary code execution; a proof of concept is public (Adobe APSB24-70).",
+      "source": "Adobe APSB24-70",
+      "source_url": "https://helpx.adobe.com/security/products/acrobat/apsb24-70.html",
+      "actively_exploited": false,
+      "track": "continuous",
+      "min_version": "15",
+      "fixed_version": "24.003.20112"
+    },
+    {
+      "cve_id": "CVE-2024-41869",
+      "platform": "windows",
+      "app_name": "Adobe Acrobat",
+      "severity": "Critical",
+      "title": "Acrobat and Reader Use-After-Free",
+      "summary": "Use-after-free in Adobe Acrobat and Acrobat Reader could lead to arbitrary code execution; a proof of concept is public (Adobe APSB24-70).",
+      "source": "Adobe APSB24-70",
+      "source_url": "https://helpx.adobe.com/security/products/acrobat/apsb24-70.html",
+      "actively_exploited": false,
+      "track": "classic",
+      "min_version": "24",
+      "fixed_version": "24.001.30187"
+    },
+    {
+      "cve_id": "CVE-2024-41869",
+      "platform": "windows",
+      "app_name": "Adobe Acrobat",
+      "severity": "Critical",
+      "title": "Acrobat and Reader Use-After-Free",
+      "summary": "Use-after-free in Adobe Acrobat and Acrobat Reader could lead to arbitrary code execution; a proof of concept is public (Adobe APSB24-70).",
+      "source": "Adobe APSB24-70",
+      "source_url": "https://helpx.adobe.com/security/products/acrobat/apsb24-70.html",
+      "actively_exploited": false,
+      "track": "classic",
+      "min_version": "20",
+      "max_version": "21",
+      "fixed_version": "20.005.30680"
+    },
+    {
       "package_name": "com.android.chrome",
       "app_name": "Google Chrome",
       "fixed_version": "112.0.5615.121",
@@ -391,14 +434,14 @@
       "actively_exploited": true
     }
   ],
-  "feed_version": "2026.12.21-v1",
+  "feed_version": "2026.12.22-v1",
   "metadata": {
     "key_id": "kv1",
-    "issued_at": 1797854475,
-    "expires_at": "2027-01-04 12:01:15",
-    "generated_at": "2026-12-21 12:01:15",
+    "issued_at": 1797940190,
+    "expires_at": "2027-01-05 11:49:50",
+    "generated_at": "2026-12-22 11:49:50",
     "valid_days": 14,
     "scope": "cves"
   },
-  "signature": "142d5f970ccd19f3df06f9fbb3a0ee0350d268a1f857e30ab75d67595b8a1fce6d2fea2b64b7e92c89fd65cf3b38f85c86c905c3f73d0c34fcaca168be733c07"
+  "signature": "dc37ef5a771ab34ef8f289ca3967d7b5291ee089380b69421879a257146e15250e00207b36f5cc71c9fcb0c9f3bad48bf742268d5202436255eec6080de8e806"
 }
