@@ -2465,14 +2465,14 @@
       "type": "C2"
     }
   },
-  "feed_version": "2026.12.22-v1",
+  "feed_version": "2027.01.01-v1",
   "metadata": {
     "key_id": "k2",
-    "issued_at": 1797901775,
-    "expires_at": 1799111375,
+    "issued_at": 1798804730,
+    "expires_at": 1800014330,
     "revoked_key_ids": [
       "k1"
     ]
   },
-  "signature": "54516bc0a9bbea97897bc040f4b38c4f9dbb04f9aa9af48f69e4509fe51a969f02a25459e3a0cfa88c1ee0eb0bb6118ae0a8187a7cce3fd4b4085d4b8bdc0a00"
+  "signature": "1a737f62cd50f03ecf5e3ed0991ca009ad9f7e1a7cbc31df4899e066f57e8d7609542a9346be95cd165e70299b4c1b15e306ccf5cddd9dbc1cbf830fa7f08a01"
 }
